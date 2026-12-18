@@ -81,9 +81,9 @@ fn rewrite_header_i5(header: &mut [u8]) -> io::Result<()> {
     };
     let after_plus_index = after_colon_index + relative_plus_index + 1;
 
-    // i5 header is everything after '+' excluding the final newline character
-    let stop_h5_index = header.len() - 1; // exclude final '\n'
-    let i5 = &mut header[after_plus_index..stop_h5_index];
+    // i5 is everything after '+' excluding the final newline character
+    let stop_i5_index = header.len() - 1; // exclude final '\n'
+    let i5 = &mut header[after_plus_index..stop_i5_index];
     reverse_complement_in_place(i5);
     Ok(())
 }
