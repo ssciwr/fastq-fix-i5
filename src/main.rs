@@ -176,6 +176,8 @@ fn main() -> ExitCode {
     Args::parse();
     match run() {
         Ok(()) => ExitCode::SUCCESS,
+        // downstream closed the pipe early, e.g. `fastq-fix-i5 < in.fastq | head`
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("fastq-fix-i5: error: {e}");
             ExitCode::FAILURE
