@@ -9,15 +9,15 @@ include = ["/src", "/tests", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 authors = ["Liam Keegan <liam@keegan.ch>"]
 keywords = ["fastq", "bioinformatics", "sequencing"]
 categories = ["command-line-utilities", "science"]
-edition = "2021"
-rust-version = "1.82"
+edition = "2024"
+rust-version = "1.85"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 memchr = "2"
 
 [dev-dependencies]
-rstest = "0.26"
+rstest = "0.29"
 assert_cmd = "2"
 predicates = "3"
 
