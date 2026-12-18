@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    name: build (stable, ${{ matrix.os }})
+    name: build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write # upload binaries to release
@@ -24,13 +24,26 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            platform: linux
-            exe: ""
+            target: x86_64-unknown-linux-gnu
+            asset: fastq-fix-i5-x86_64-linux
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            asset: fastq-fix-i5-aarch64-linux
           - os: macos-latest
-            platform: macos
-            exe: ""
+            target: aarch64-apple-darwin
+            asset: fastq-fix-i5-aarch64-macos
+          # cross-compiled on arm64 runner: tests cannot run
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            asset: fastq-fix-i5-x86_64-macos
+            cross: true
           - os: windows-latest
-            platform: windows
+            target: x86_64-pc-windows-msvc
+            asset: fastq-fix-i5-x86_64-windows.exe
+            exe: ".exe"
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            asset: fastq-fix-i5-aarch64-windows.exe
             exe: ".exe"
     steps:
       - name: Checkout
@@ -38,29 +51,33 @@ jobs:
 
       - name: Set up Rust (stable)
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
 
       - name: Build (release)
-        run: cargo build --release --verbose
-
-      - name: Test (release)
-        run: cargo test --release --verbose
+        run: cargo build --release --locked --target ${{ matrix.target }}
 
       - name: Rename binary
-        run: mv target/release/fastq-fix-i5${{ matrix.exe }} fastq-fix-i5-${{ matrix.platform }}${{ matrix.exe }}
+        run: mv target/${{ matrix.target }}/release/fastq-fix-i5${{ matrix.exe }} ${{ matrix.asset }}
         shell: bash
+
+      - name: Test (release)
+        if: ${{ !matrix.cross }}
+        run: cargo test --release --locked --target ${{ matrix.target }}
 
       - name: Upload binary to tagged release
         if: startsWith(github.event.ref, 'refs/tags/')
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: fastq-fix-i5-${{ matrix.platform }}${{ matrix.exe }}
+          file: ${{ matrix.asset }}
           tag: ${{ github.ref }}
           overwrite: true
-          file_glob: true
 
   check-crate:
     name: check crate (MSRV)
