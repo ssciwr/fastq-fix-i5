@@ -1,6 +1,7 @@
 use clap::Parser;
 use memchr::{memchr, memrchr};
 use std::io::{self, BufRead, Read, Write};
+use std::process::ExitCode;
 
 #[derive(Parser)]
 #[command(
@@ -115,10 +116,29 @@ fn read_line<R: Read>(reader: &mut io::BufReader<R>, line: &mut Vec<u8>) -> io::
     }
 }
 
+/// Add the record and line number to an invalid header error.
+#[cold]
+#[inline(never)]
+fn with_location(e: io::Error, record: u64) -> io::Error {
+    let line_number = (record - 1) * 4 + 1;
+    io::Error::new(
+        e.kind(),
+        format!("record {record} (line {line_number}): {e}"),
+    )
+}
+
+#[cold]
+#[inline(never)]
+fn truncated_record(record: u64) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::UnexpectedEof,
+        format!("record {record}: truncated FASTQ record (expected 4 lines)"),
+    )
+}
+
 /// Read FASTQ records from stdin, rewrite headers by reverse-complementing the i5 barcodes,
 /// and write modified records to stdout.
-fn main() -> io::Result<()> {
-    let _args = Args::parse();
+fn run() -> io::Result<()> {
     const IO_BUFFER_BYTES: usize = 64 * 1024; // 64 kB buffer for I/O
     let stdin = io::stdin();
     let mut input = io::BufReader::with_capacity(IO_BUFFER_BYTES, stdin.lock());
@@ -128,22 +148,21 @@ fn main() -> io::Result<()> {
     // Buffer for a FASTQ record line (a record is 4 lines where the first line is the header)
     let mut line = Vec::<u8>::with_capacity(1024);
     const N_LINES_PER_RECORD: usize = 4;
+    let mut record: u64 = 0;
 
     loop {
         // rewrite header line
         if read_line(&mut input, &mut line)? == 0 {
             break; // no header: EOF
         }
-        rewrite_header_i5(&mut line)?;
+        record += 1;
+        rewrite_header_i5(&mut line).map_err(|e| with_location(e, record))?;
         output.write_all(&line)?;
 
         // copy remaining lines of the FASTQ record unchanged
         for _ in 1..N_LINES_PER_RECORD {
             if read_line(&mut input, &mut line)? == 0 {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "truncated FASTQ record (expected 4 lines)",
-                ));
+                return Err(truncated_record(record));
             }
             output.write_all(&line)?;
         }
@@ -151,6 +170,17 @@ fn main() -> io::Result<()> {
 
     output.flush()?;
     Ok(())
+}
+
+fn main() -> ExitCode {
+    Args::parse();
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("fastq-fix-i5: error: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(test)]
