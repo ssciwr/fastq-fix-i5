@@ -4,7 +4,6 @@ use std::io::{self, BufRead, Read, Write};
 
 #[derive(Parser)]
 #[command(
-    name = "fastq-i5-rc",
     version,
     about = "Rewrites FASTQ headers by reverse-complementing the i5 (Index2 / P5) barcode",
     long_about = "A fast, streaming tool to rewrite FASTQ headers by reverse-complementing the i5 (Index2 / P5) barcode, without modifying read sequences or quality scores. Headers are expected to end with the standard Illumina `:<i7>+<i5>` format."
