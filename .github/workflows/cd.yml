@@ -10,13 +10,15 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: build (stable, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     permissions:
-      id-token: write
-      contents: write
+      contents: write # upload binaries to release
     strategy:
       fail-fast: false
       matrix:
