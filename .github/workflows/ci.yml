@@ -8,6 +8,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -38,13 +41,14 @@ jobs:
     name: coverage (MSRV, ubuntu)
     runs-on: ubuntu-latest
     permissions:
-      id-token: write
+      contents: read
+      id-token: write # codecov upload via OIDC
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Set up Rust (MSRV)
-        uses: dtolnay/rust-toolchain@1.82
+        uses: dtolnay/rust-toolchain@1.85
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2

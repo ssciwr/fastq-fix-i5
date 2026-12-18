@@ -2,21 +2,22 @@
 name = "fastq-fix-i5"
 version = "1.0.0"
 license = "MIT"
-description = "Rewrite FASTQ headers by reverse-complementing only the i5 (P5/index2) part in ...:i7+i5"
+description = "Rewrite FASTQ headers by reverse-complementing the i5 (index 2 / P5) barcode"
 repository = "https://github.com/ssciwr/fastq-fix-i5"
 readme = "README.md"
+include = ["/src", "/tests", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 authors = ["Liam Keegan <liam@keegan.ch>"]
 keywords = ["fastq", "bioinformatics", "sequencing"]
 categories = ["command-line-utilities", "science"]
-edition = "2021"
-rust-version = "1.82"
+edition = "2024"
+rust-version = "1.85"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 memchr = "2"
 
 [dev-dependencies]
-rstest = "0.26"
+rstest = "0.29"
 assert_cmd = "2"
 predicates = "3"
 

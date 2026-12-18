@@ -1,10 +1,10 @@
 use clap::Parser;
 use memchr::{memchr, memrchr};
 use std::io::{self, BufRead, Read, Write};
+use std::process::ExitCode;
 
 #[derive(Parser)]
 #[command(
-    name = "fastq-i5-rc",
     version,
     about = "Rewrites FASTQ headers by reverse-complementing the i5 (Index2 / P5) barcode",
     long_about = "A fast, streaming tool to rewrite FASTQ headers by reverse-complementing the i5 (Index2 / P5) barcode, without modifying read sequences or quality scores. Headers are expected to end with the standard Illumina `:<i7>+<i5>` format."
@@ -81,9 +81,9 @@ fn rewrite_header_i5(header: &mut [u8]) -> io::Result<()> {
     };
     let after_plus_index = after_colon_index + relative_plus_index + 1;
 
-    // i5 header is everything after '+' excluding the final newline character
-    let stop_h5_index = header.len() - 1; // exclude final '\n'
-    let i5 = &mut header[after_plus_index..stop_h5_index];
+    // i5 is everything after '+' excluding the final newline character
+    let stop_i5_index = header.len() - 1; // exclude final '\n'
+    let i5 = &mut header[after_plus_index..stop_i5_index];
     reverse_complement_in_place(i5);
     Ok(())
 }
@@ -116,10 +116,56 @@ fn read_line<R: Read>(reader: &mut io::BufReader<R>, line: &mut Vec<u8>) -> io::
     }
 }
 
+/// Copy one line (including the trailing '\n' if present) directly from reader to writer.
+/// Returns number of bytes copied (0 on EOF).
+#[inline(always)]
+fn copy_line<R: Read, W: Write>(
+    reader: &mut io::BufReader<R>,
+    writer: &mut W,
+) -> io::Result<usize> {
+    let mut total = 0usize;
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            return Ok(total);
+        }
+        if let Some(pos) = memchr(b'\n', available) {
+            // include newline
+            writer.write_all(&available[..=pos])?;
+            reader.consume(pos + 1);
+            return Ok(total + pos + 1);
+        }
+        // no newline in buffer: copy all of it and continue
+        let n = available.len();
+        writer.write_all(available)?;
+        reader.consume(n);
+        total += n;
+    }
+}
+
+/// Add the record and line number to an invalid header error.
+#[cold]
+#[inline(never)]
+fn with_location(e: io::Error, record: u64) -> io::Error {
+    let line_number = (record - 1) * 4 + 1;
+    io::Error::new(
+        e.kind(),
+        format!("record {record} (line {line_number}): {e}"),
+    )
+}
+
+#[cold]
+#[inline(never)]
+fn truncated_record(record: u64) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::UnexpectedEof,
+        format!("record {record}: truncated FASTQ record (expected 4 lines)"),
+    )
+}
+
 /// Read FASTQ records from stdin, rewrite headers by reverse-complementing the i5 barcodes,
 /// and write modified records to stdout.
-fn main() -> io::Result<()> {
-    let _args = Args::parse();
+fn run() -> io::Result<()> {
     const IO_BUFFER_BYTES: usize = 64 * 1024; // 64 kB buffer for I/O
     let stdin = io::stdin();
     let mut input = io::BufReader::with_capacity(IO_BUFFER_BYTES, stdin.lock());
@@ -129,29 +175,40 @@ fn main() -> io::Result<()> {
     // Buffer for a FASTQ record line (a record is 4 lines where the first line is the header)
     let mut line = Vec::<u8>::with_capacity(1024);
     const N_LINES_PER_RECORD: usize = 4;
+    let mut record: u64 = 0;
 
     loop {
         // rewrite header line
         if read_line(&mut input, &mut line)? == 0 {
             break; // no header: EOF
         }
-        rewrite_header_i5(&mut line)?;
+        record += 1;
+        rewrite_header_i5(&mut line).map_err(|e| with_location(e, record))?;
         output.write_all(&line)?;
 
         // copy remaining lines of the FASTQ record unchanged
         for _ in 1..N_LINES_PER_RECORD {
-            if read_line(&mut input, &mut line)? == 0 {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "truncated FASTQ record (expected 4 lines)",
-                ));
+            if copy_line(&mut input, &mut output)? == 0 {
+                return Err(truncated_record(record));
             }
-            output.write_all(&line)?;
         }
     }
 
     output.flush()?;
     Ok(())
+}
+
+fn main() -> ExitCode {
+    Args::parse();
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        // downstream closed the pipe early, e.g. `fastq-fix-i5 < in.fastq | head`
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("fastq-fix-i5: error: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(test)]
