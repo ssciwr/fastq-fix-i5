@@ -1,8 +1,8 @@
 [package]
 name = "fastq-fix-i5"
-version = "1.0.0"
+version = "1.1.0"
 license = "MIT"
-description = "Rewrite FASTQ headers by reverse-complementing the i5 (index 2 / P5) barcode"
+description = "A fast, streaming tool to rewrite FASTQ headers by reverse-complementing the i5 (Index2 / P5) barcode, without modifying read sequences or quality scores."
 repository = "https://github.com/ssciwr/fastq-fix-i5"
 readme = "README.md"
 include = ["/src", "/tests", "/README.md", "/LICENSE", "/CHANGELOG.md"]
