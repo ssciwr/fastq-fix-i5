@@ -1,6 +1,6 @@
 # fastq-fix-i5
 
-[![install with bioconda](https://img.shields.io/badge/install%20with-bioconda-brightgreen.svg?style=flat)](http://bioconda.github.io/recipes/fastq-fix-i5/README.html)
+[![install with bioconda](https://img.shields.io/badge/install%20with-bioconda-brightgreen.svg?style=flat)](https://bioconda.github.io/recipes/fastq-fix-i5/README.html)
 [![Crates.io Version](https://img.shields.io/crates/v/fastq-fix-i5)](https://crates.io/crates/fastq-fix-i5)
 [![codecov](https://codecov.io/gh/ssciwr/fastq-fix-i5/graph/badge.svg?token=xn3GEKWMO1)](https://codecov.io/gh/ssciwr/fastq-fix-i5)
 
@@ -28,17 +28,19 @@ If it encounters a header that does not conform to the expected format,
 or a truncated FASTQ record,
 it will print an error message to stderr and exit with a non-zero status code.
 
+The input must use Unix (LF) line endings: Windows (CRLF) line endings are not supported.
+
 ## Installation
 
 To install from bioconda:
 
-```
+```bash
 conda install -c bioconda fastq-fix-i5
 ```
 
 To build and install using the rust package manager cargo:
 
-```
+```bash
 cargo install fastq-fix-i5
 ```
 
@@ -68,29 +70,29 @@ using a tiny fixed amount (< 3MB) of RAM regardless of input size.
 
 Here are some example benchmarks for processing 10 million synthetic fastq reads on a standard desktop computer:
 
-| Command                                                           | Time | Throughput           |
-|-------------------------------------------------------------------|------|----------------------|
-| `fastq-fix-i5 < 10m.fastq > /dev/null`                            | 3.2s | 3.1 million reads/s  |
-| `fastq-fix-i5 < 10m.fastq > out.fastq`                            | 9.2s | 1.1 million reads/s  |
-| `pigz -dc 10m.fastq.gz \| fastq-fix-i5 > /dev/null`               | 4.0s | 2.5 million reads/s  |
-| `pigz -dc 10m.fastq.gz \| fastq-fix-i5 \| pigz -c > out.fastq.gz` | 6.5s | 1.5 million reads/s  |
+| Command                                                           | Time  | Throughput          |
+|-------------------------------------------------------------------|-------|---------------------|
+| `fastq-fix-i5 < 10m.fastq > /dev/null`                            | 0.61s | 16 million reads/s  |
+| `fastq-fix-i5 < 10m.fastq > out.fastq`                            | 1.6s  | 6.3 million reads/s |
+| `pigz -dc 10m.fastq.gz \| fastq-fix-i5 > /dev/null`               | 0.84s | 12 million reads/s  |
+| `pigz -dc 10m.fastq.gz \| fastq-fix-i5 \| pigz -c > out.fastq.gz` | 1.6s  | 6.3 million reads/s |
 
 In addition, since the runtime in these benchmarks is largely I/O-bound,
 inserting `fastq-fix-i5` into an existing Unix pipe (`|`) between other commands
 will have minimal impact on the overall speed:
 
-```bash
+```text
 Without fastq-fix-i5: pigz -dc 10m.fastq.gz | pigz -c > out.fastq.gz
-  Time (mean ± σ):      6.445 s ±  0.079 s    [User: 39.832 s, System: 17.983 s]
-  Range (min … max):    6.327 s …  6.582 s    10 runs
+  Time (mean ± σ):      1.680 s ±  0.027 s    [User: 9.434 s, System: 3.845 s]
+  Range (min … max):    1.638 s …  1.708 s    5 runs
 
 With fastq-fix-i5: pigz -dc 10m.fastq.gz | fastq-fix-i5 | pigz -c > out.fastq.gz
-  Time (mean ± σ):      6.526 s ±  0.014 s    [User: 49.848 s, System: 16.374 s]
-  Range (min … max):    6.508 s …  6.543 s    10 runs
-````
+  Time (mean ± σ):      1.581 s ±  0.014 s    [User: 10.182 s, System: 3.470 s]
+  Range (min … max):    1.562 s …  1.597 s    5 runs
+```
 
 The synthetic FASTQ file used above was generated using the following command:
 
 ```bash
-yes "@VH00821:6:AACCCKLM5:1:1101:18231:1000 1:N:0:TCTTGAGGTT+ATCACGATCA\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\n+\nIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII" | head -n $((10000000 * 4)) > 10m.fastq
+yes $'@VH00821:6:AACCCKLM5:1:1101:18231:1000 1:N:0:TCTTGAGGTT+ATCACGATCA\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\n+\nIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII' | head -n $((10000000 * 4)) > 10m.fastq
 ```
