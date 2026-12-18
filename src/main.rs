@@ -116,6 +116,33 @@ fn read_line<R: Read>(reader: &mut io::BufReader<R>, line: &mut Vec<u8>) -> io::
     }
 }
 
+/// Copy one line (including the trailing '\n' if present) directly from reader to writer.
+/// Returns number of bytes copied (0 on EOF).
+#[inline(always)]
+fn copy_line<R: Read, W: Write>(
+    reader: &mut io::BufReader<R>,
+    writer: &mut W,
+) -> io::Result<usize> {
+    let mut total = 0usize;
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            return Ok(total);
+        }
+        if let Some(pos) = memchr(b'\n', available) {
+            // include newline
+            writer.write_all(&available[..=pos])?;
+            reader.consume(pos + 1);
+            return Ok(total + pos + 1);
+        }
+        // no newline in buffer: copy all of it and continue
+        let n = available.len();
+        writer.write_all(available)?;
+        reader.consume(n);
+        total += n;
+    }
+}
+
 /// Add the record and line number to an invalid header error.
 #[cold]
 #[inline(never)]
@@ -161,10 +188,9 @@ fn run() -> io::Result<()> {
 
         // copy remaining lines of the FASTQ record unchanged
         for _ in 1..N_LINES_PER_RECORD {
-            if read_line(&mut input, &mut line)? == 0 {
+            if copy_line(&mut input, &mut output)? == 0 {
                 return Err(truncated_record(record));
             }
-            output.write_all(&line)?;
         }
     }
 
